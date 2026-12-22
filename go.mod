@@ -1,6 +1,6 @@
 module github.com/goplus/builder-cli
 
-go 1.25.0
+go 1.27.0
 
 require (
 	github.com/goplus/builder/project-spec v0.0.0-20261217010220-0433ae26ef85

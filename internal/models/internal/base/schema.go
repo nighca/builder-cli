@@ -1,4 +1,4 @@
-package models
+package base
 
 import (
 	"bytes"
@@ -18,12 +18,12 @@ import (
 var schemas = sync.OnceValues(func() (map[string]*jsonschema.Schema, error) {
 	c := jsonschema.NewCompiler()
 	c.UseLoader(jsonschema.SchemeURLLoader{})
-	paths, err := fs.Glob(projectspec.Schemas, "*/*.schema.json")
+	Paths, err := fs.Glob(projectspec.Schemas, "*/*.schema.json")
 	if err != nil {
 		return nil, err
 	}
 	ids := map[string]string{}
-	for _, name := range paths {
+	for _, name := range Paths {
 		data, err := projectspec.Schemas.ReadFile(name)
 		if err != nil {
 			return nil, err
@@ -52,7 +52,7 @@ var schemas = sync.OnceValues(func() (map[string]*jsonschema.Schema, error) {
 	return result, nil
 })
 
-func validate(key string, value any) error {
+func Validate(key string, value any) error {
 	all, err := schemas()
 	if err != nil {
 		return err
@@ -65,7 +65,7 @@ func validate(key string, value any) error {
 }
 
 // Decode tokens so duplicate keys are rejected before a map can hide them.
-func decode(data []byte) (any, error) {
+func Decode(data []byte) (any, error) {
 	if !utf8.Valid(data) {
 		return nil, errors.New("invalid UTF-8")
 	}
@@ -80,6 +80,7 @@ func decode(data []byte) (any, error) {
 	}
 	return v, nil
 }
+
 func readValue(d *json.Decoder) (any, error) {
 	t, err := d.Token()
 	if err != nil {

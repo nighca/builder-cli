@@ -84,11 +84,12 @@ xb push
 
 ## Development
 
-Use Go 1.25 or newer. Run the CLI from the repository root with
+Use Go 1.27 or newer. Run the CLI from the repository root with
 `go run ./cmd/xb`.
 
 The [CLI entry point](cmd/xb/main.go) lives in `cmd/xb/`. Implementation
 packages live under `internal/`. The [project models](internal/models/)
-handle local project files and XBP archives.
+load and export [file collections](internal/files/). The [storage package](internal/storage/)
+reads and writes local directories and XBP archives.
 
 Run `go test ./...` to run the test suite.
