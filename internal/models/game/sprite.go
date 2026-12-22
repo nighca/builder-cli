@@ -15,13 +15,41 @@ func (g *Project) Sprite(name string) (*Sprite, error) {
 	if !ok {
 		return nil, fmt.Errorf("sprite %q not found", name)
 	}
-	return &Sprite{g, r}, nil
+	return r, nil
 }
 
-// Sprite is a live handle to one sprite in a Project.
+// Sprite owns its costumes and animations.
 type Sprite struct {
 	g *Project
-	*resource
+	resource
+	costumes   []*Costume
+	animations map[string]*Animation
+}
+
+func (g *Project) loadSprite(name string, doc base.Document) error {
+	file := g.files.FullPath(base.ResourceDir("sprites", name) + indexFile)
+	if err := checkNumbers(file, "game/sprite", doc.Config); err != nil {
+		return err
+	}
+	if !validSprite(name) {
+		return base.Problem(file, "", "invalid sprite name %q", name)
+	}
+	g.sprites[name] = newSprite(g, name, doc)
+	return nil
+}
+
+func newSprite(g *Project, name string, doc base.Document) *Sprite {
+	s := &Sprite{g: g, resource: resource{name: name, doc: doc}, animations: make(map[string]*Animation)}
+	dir := base.ResourceDir("sprites", name)
+	items := base.Array(doc.Config, "costumes")
+	s.costumes = make([]*Costume, 0, len(items))
+	for _, item := range items {
+		s.costumes = append(s.costumes, &Costume{picture(g.files, dir, item.(object))})
+	}
+	for key, item := range base.Object(doc.Config, "fAnimations") {
+		s.animations[key] = &Animation{name: key, cfg: item.(object)}
+	}
+	return s
 }
 
 func (s *Sprite) Script() string {
@@ -116,15 +144,15 @@ func (s *Sprite) Costumes() []*Costume {
 	if s.checkAttached() != nil {
 		return nil
 	}
-	return pictures(s.g.files, base.ResourceDir("sprites", s.name), base.Array(s.doc.Config, "costumes"), func(a asset) *Costume { return &Costume{a} })
+	return slices.Clone(s.costumes)
 }
 
 func (g *Project) Sprites() []*Sprite {
-	return list(g.sprites, base.Array(g.stage.Config, "builder_spriteOrder"), func(r *resource) *Sprite { return &Sprite{g, r} })
+	return list(g.sprites, base.Array(g.stage.doc.Config, "builder_spriteOrder"))
 }
 
 func (s *Sprite) checkAttached() error {
-	if s.g.sprites[s.name] != s.resource {
+	if s.g.sprites[s.name] != s {
 		return fmt.Errorf("sprite %q removed", s.name)
 	}
 	return nil
@@ -140,10 +168,10 @@ func (g *Project) AddSprite(name string) (*Sprite, error) {
 	if err := g.files.CheckAvailable(spriteScript(name)); err != nil {
 		return nil, err
 	}
-	r := &resource{name: name, doc: base.NewDocument("game/sprite", object{})}
+	r := newSprite(g, name, base.NewDocument("game/sprite", object{}))
 	g.sprites[name] = r
-	g.stage.Config["zorder"] = append(base.Array(g.stage.Config, "zorder"), name)
-	return &Sprite{g, r}, nil
+	g.stage.doc.Config["zorder"] = append(base.Array(g.stage.doc.Config, "zorder"), name)
+	return r, nil
 }
 
 // RemoveSprite removes its script, costumes and drawing references. A monitor
@@ -165,12 +193,12 @@ func (g *Project) RemoveSprite(name string) error {
 	if stage.CameraTarget() == name {
 		stage.setOption("camera", "on", "")
 	}
-	removeString(g.stage.Config, "zorder", name)
-	g.stage.OmitEmpty("zorder")
-	g.removeOrderID("builder_spriteOrder", sprite.resource)
+	removeString(g.stage.doc.Config, "zorder", name)
+	g.stage.doc.OmitEmpty("zorder")
+	g.removeOrderID("builder_spriteOrder", sprite)
 	g.files.RemoveText(spriteScript(name))
 	var paths []string
-	for _, c := range sprite.Costumes() {
+	for _, c := range sprite.costumes {
 		paths = append(paths, c.path)
 	}
 	delete(g.sprites, name)

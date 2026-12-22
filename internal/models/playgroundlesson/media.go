@@ -4,17 +4,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"math/big"
-	"slices"
 	"strconv"
 
 	"github.com/goplus/builder-cli/internal/files"
 	"github.com/goplus/builder-cli/internal/models/internal/base"
 )
 
-// A lookup and a list entry share the resource even when a rename changes its key.
-type resources map[string]*resource
 type resource struct {
 	name  string
 	doc   base.Document
@@ -31,16 +27,15 @@ func (a *resource) ProjectPath() string { return a.path }
 // File returns a reusable source without opening the media.
 func (a *resource) File() *files.File { return a.media }
 
-type Image struct{ *resource }
+type Image struct{ resource }
 
-func (l *Project) image(r *resource) *Image { return &Image{r} }
-func (l *Project) Images() []*Image         { return list(l.images, l.image) }
+func (l *Project) Images() []*Image { return base.ByName(l.images) }
 func (l *Project) Image(name string) (*Image, error) {
 	r, ok := l.images[name]
 	if !ok {
 		return nil, fmt.Errorf("image %q not found", name)
 	}
-	return l.image(r), nil
+	return r, nil
 }
 
 // SetFile sets the image file without changing the resource name or path.
@@ -52,16 +47,15 @@ func (i *Image) SetFile(file *files.File) error {
 	return nil
 }
 
-type Video struct{ *resource }
+type Video struct{ resource }
 
-func (l *Project) video(r *resource) *Video { return &Video{r} }
-func (l *Project) Videos() []*Video         { return list(l.videos, l.video) }
+func (l *Project) Videos() []*Video { return base.ByName(l.videos) }
 func (l *Project) Video(name string) (*Video, error) {
 	r, ok := l.videos[name]
 	if !ok {
 		return nil, fmt.Errorf("video %q not found", name)
 	}
-	return l.video(r), nil
+	return r, nil
 }
 
 // Dimensions returns pixel dimensions, or (0, 0) when unknown.
@@ -92,30 +86,20 @@ func (v *Video) SetFile(file *files.File, width, height int) error {
 	return nil
 }
 
-func (rs resources) export(out files.Files, kind string) error {
-	for _, r := range rs {
-		if err := r.doc.Export(out, base.ResourceDir(kind, r.name)+indexFile); err != nil {
-			return err
-		}
-		out[r.path] = r.media
+func (r *resource) export(out files.Files, kind string) error {
+	if err := r.doc.Export(out, base.ResourceDir(kind, r.name)+indexFile); err != nil {
+		return err
 	}
+	out[r.path] = r.media
 	return nil
 }
 
-func list[T any](records resources, handle func(*resource) T) []T {
-	out := make([]T, 0, len(records))
-	for _, name := range slices.Sorted(maps.Keys(records)) {
-		out = append(out, handle(records[name]))
-	}
-	return out
-}
-
-func loadMedia(p *base.View, kind, schema string) (resources, error) {
-	out := resources{}
-	err := p.ReadResources(kind, schema, func(name string, doc base.Document) error {
-		dir := base.ResourceDir(kind, name)
+func (l *Project) loadMedia(kind string) error {
+	p := l.files
+	return p.ReadResources(kind+"s", "playground-lesson/"+kind, func(name string, doc base.Document) error {
+		dir := base.ResourceDir(kind+"s", name)
 		cfg := doc.Config
-		if kind == "videos" {
+		if kind == "video" {
 			file := p.FullPath(dir + indexFile)
 			var errs []error
 			for _, key := range []string{"width", "height"} {
@@ -134,10 +118,14 @@ func loadMedia(p *base.View, kind, schema string) (resources, error) {
 		if err != nil {
 			return err
 		}
-		out[name] = &resource{name: name, doc: doc, media: media, path: dir + rel}
+		r := resource{name: name, doc: doc, media: media, path: dir + rel}
+		if kind == "video" {
+			l.videos[name] = &Video{r}
+		} else {
+			l.images[name] = &Image{r}
+		}
 		return nil
 	})
-	return out, err
 }
 
 // JSON Schema integers can use decimal or exponent notation.
@@ -156,17 +144,17 @@ func dimension(v any) (int, bool) {
 	return int(r.Num().Int64()), true
 }
 
-func (l *Project) newMedia(kind, name string, file *files.File) (*resource, error) {
+func (l *Project) newMedia(kind, name string, file *files.File) (resource, error) {
 	if err := l.files.CheckResource(kind+"s", name); err != nil {
-		return nil, err
+		return resource{}, err
 	}
 	dir := base.ResourceDir(kind+"s", name)
 	rel, err := l.files.AssetName(dir, file)
 	if err != nil {
-		return nil, err
+		return resource{}, err
 	}
 	doc := base.NewDocument("playground-lesson/"+kind, map[string]any{"path": rel})
-	return &resource{name: name, doc: doc, media: file, path: dir + rel}, nil
+	return resource{name: name, doc: doc, media: file, path: dir + rel}, nil
 }
 
 func (l *Project) AddImage(name string, file *files.File) (*Image, error) {
@@ -177,8 +165,9 @@ func (l *Project) AddImage(name string, file *files.File) (*Image, error) {
 	if err != nil {
 		return nil, err
 	}
-	l.images[name] = r
-	return l.image(r), nil
+	image := &Image{r}
+	l.images[name] = image
+	return image, nil
 }
 
 func (l *Project) RemoveImage(name string) error {
@@ -197,11 +186,11 @@ func (l *Project) AddVideo(name string, file *files.File, width, height int) (*V
 	if err != nil {
 		return nil, err
 	}
-	video := l.video(r)
+	video := &Video{r}
 	if err := video.SetFile(file, width, height); err != nil {
 		return nil, err
 	}
-	l.videos[name] = r
+	l.videos[name] = video
 	return video, nil
 }
 

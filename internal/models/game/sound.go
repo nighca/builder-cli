@@ -13,11 +13,24 @@ type Sound struct {
 	game *Project
 }
 
-func (s *Sound) Rate() float64              { return num(s.doc.Config["rate"]) }
-func (s *Sound) SampleCount() float64       { return num(s.doc.Config["sampleCount"]) }
-func (g *Project) sound(r *resource) *Sound { return &Sound{asset{r}, g} }
+func (s *Sound) Rate() float64        { return num(s.doc.Config["rate"]) }
+func (s *Sound) SampleCount() float64 { return num(s.doc.Config["sampleCount"]) }
+
+func (g *Project) loadSound(name string, doc base.Document) error {
+	file := g.files.FullPath(base.ResourceDir("sounds", name) + indexFile)
+	if err := checkNumbers(file, "game/sound", doc.Config); err != nil {
+		return err
+	}
+	a, err := g.loadAsset("sounds", name, doc, base.String(doc.Config, "path"))
+	if err != nil {
+		return err
+	}
+	g.sounds[name] = &Sound{a, g}
+	return nil
+}
+
 func (g *Project) Sounds() []*Sound {
-	return list(g.sounds, base.Array(g.stage.Config, "builder_soundOrder"), g.sound)
+	return list(g.sounds, base.Array(g.stage.doc.Config, "builder_soundOrder"))
 }
 
 func (g *Project) Sound(name string) (*Sound, error) {
@@ -25,14 +38,14 @@ func (g *Project) Sound(name string) (*Sound, error) {
 	if !ok {
 		return nil, fmt.Errorf("sound %q not found", name)
 	}
-	return g.sound(r), nil
+	return r, nil
 }
 
 // SetName moves the sound and updates animation actions. Script text is unchanged.
 func (s *Sound) SetName(name string) error {
-	g, r := s.game, s.resource
-	old := r.name
-	if g.sounds[old] != r {
+	g := s.game
+	old := s.name
+	if g.sounds[old] != s {
 		return fmt.Errorf("sound %q removed", old)
 	}
 	if old == name {
@@ -53,12 +66,12 @@ func (s *Sound) SetName(name string) error {
 	if err := g.checkRemoveIndex("sounds", old); err != nil {
 		return err
 	}
-	oldPath := r.path
-	r.name = name
-	r.path = dst + base.String(r.doc.Config, "path")
-	g.files.Retained[r.path] = r.media
+	oldPath := s.path
+	s.name = name
+	s.path = dst + base.String(s.doc.Config, "path")
+	g.files.Retained[s.path] = s.media
 	g.releaseAssets(oldPath)
-	g.sounds[name] = r
+	g.sounds[name] = s
 	delete(g.sounds, old)
 	g.updateSoundActions(old, name)
 	return nil
@@ -66,12 +79,12 @@ func (s *Sound) SetName(name string) error {
 
 func (g *Project) updateSoundActions(old, name string) {
 	for _, sprite := range g.sprites {
-		for _, animation := range base.Object(sprite.doc.Config, "fAnimations") {
+		for _, animation := range sprite.animations {
 			for _, key := range []string{"onPlay", "onStart"} {
-				action := base.Object(animation.(object), key)
+				action := base.Object(animation.cfg, key)
 				if base.String(action, "play") == old {
 					if name == "" {
-						delete(animation.(object), key)
+						delete(animation.cfg, key)
 					} else {
 						action["play"] = name
 					}
@@ -89,8 +102,9 @@ func (g *Project) AddSound(name string, file *files.File) (*Sound, error) {
 	if err != nil {
 		return nil, err
 	}
-	g.sounds[name] = r
-	return g.sound(r), nil
+	sound := &Sound{r, g}
+	g.sounds[name] = sound
+	return sound, nil
 }
 
 func (g *Project) RemoveSound(name string) error {
@@ -102,7 +116,7 @@ func (g *Project) RemoveSound(name string) error {
 		return err
 	}
 	g.updateSoundActions(name, "")
-	g.removeOrderID("builder_soundOrder", sound.resource)
+	g.removeOrderID("builder_soundOrder", sound)
 	delete(g.sounds, name)
 	g.releaseAssets(sound.path)
 	return nil

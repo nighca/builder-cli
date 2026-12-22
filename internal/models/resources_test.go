@@ -8,7 +8,7 @@ import (
 	"github.com/goplus/builder-cli/internal/models/playgroundlesson"
 )
 
-func TestResourceHandles(t *testing.T) {
+func TestResourceEdits(t *testing.T) {
 	must := func(err error) {
 		t.Helper()
 		if err != nil {
@@ -41,6 +41,11 @@ func TestResourceHandles(t *testing.T) {
 	must(sound.SetName("ding"))
 	if _, err := g.Sound("pop"); err == nil {
 		t.Fatal("old name still resolves")
+	}
+	renamed, err := g.Sound("ding")
+	must(err)
+	if listed != sound || sound != renamed {
+		t.Fatal("renaming a sound changed its identity")
 	}
 	const path = "assets/sounds/ding/nested/a.wav"
 	if listed.Name() != "ding" || listed.BuilderID() != "s" || listed.ProjectPath() != path || string(contents(t, listed.File())) != "audio" {

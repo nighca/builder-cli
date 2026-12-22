@@ -3,7 +3,9 @@ package base
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/goplus/builder-cli/internal/files"
@@ -118,4 +120,13 @@ func (p View) AssetName(dir string, file *files.File, reserved ...string) (strin
 		candidate = fmt.Sprintf("%s-%d%s", strings.TrimSuffix(name, ext), i, ext)
 	}
 	return candidate, nil
+}
+
+// ByName returns a new slice of the existing objects in resource name order.
+func ByName[T any](items map[string]T) []T {
+	out := make([]T, 0, len(items))
+	for _, name := range slices.Sorted(maps.Keys(items)) {
+		out = append(out, items[name])
+	}
+	return out
 }

@@ -68,9 +68,13 @@ before deleting costumes in their frame ranges. Removing a sprite clears
 its camera and order references. Removing a sound clears its animation
 actions. Removing a font updates stage and monitor preferences. The models
 leave script text alone and retain files shared by other known resources.
-Discard handles to removed resources.
 
-Resource lists and lookups return handles to model data. After
+Within one loaded project, adding a resource, looking it up by name and
+finding it in a list all return the same pointer. Each list is a separate
+slice. Discard references to removed resources. Adding a resource with the
+same name creates a new object.
+
+Renaming a resource preserves its identity. After
 `sound, err := g.Sound("pop")` succeeds, calling `sound.SetName("ding")`
 updates the name, file paths and animation references. Previously retrieved
 animations report the updated name through `OnStartSound()` or `OnPlaySound()`.

@@ -3,8 +3,6 @@ package game
 import (
 	"cmp"
 	"fmt"
-	"maps"
-	"slices"
 
 	"github.com/goplus/builder-cli/internal/models/internal/base"
 )
@@ -25,20 +23,15 @@ func (a *Animation) OnPlaySound() string  { return base.String(base.Object(a.cfg
 
 // Animations returns the sprite's animations in name order.
 func (s *Sprite) Animations() []*Animation {
-	records := base.Object(s.doc.Config, "fAnimations")
-	out := make([]*Animation, 0, len(records))
-	for _, name := range slices.Sorted(maps.Keys(records)) {
-		out = append(out, &Animation{name: name, cfg: records[name].(object)})
-	}
-	return out
+	return base.ByName(s.animations)
 }
 
 func (s *Sprite) Animation(name string) (*Animation, error) {
-	cfg := base.Object(base.Object(s.doc.Config, "fAnimations"), name)
-	if cfg == nil {
+	a := s.animations[name]
+	if a == nil {
 		return nil, fmt.Errorf("animation %q not found", name)
 	}
-	return &Animation{name: name, cfg: cfg}, nil
+	return a, nil
 }
 
 func (s *Sprite) AddAnimation(name, frameFrom, frameTo string) (*Animation, error) {
@@ -46,7 +39,7 @@ func (s *Sprite) AddAnimation(name, frameFrom, frameTo string) (*Animation, erro
 		return nil, err
 	}
 	records := base.Object(s.doc.Config, "fAnimations")
-	if !validName(name) || records[name] != nil {
+	if !validName(name) || s.animations[name] != nil {
 		return nil, fmt.Errorf("invalid or duplicate animation %q", name)
 	}
 	for _, frame := range []string{frameFrom, frameTo} {
@@ -58,8 +51,10 @@ func (s *Sprite) AddAnimation(name, frameFrom, frameTo string) (*Animation, erro
 		records = object{}
 		s.doc.Config["fAnimations"] = records
 	}
-	records[name] = object{"frameFrom": frameFrom, "frameTo": frameTo}
-	return s.Animation(name)
+	a := &Animation{name: name, cfg: object{"frameFrom": frameFrom, "frameTo": frameTo}}
+	records[name] = a.cfg
+	s.animations[name] = a
+	return a, nil
 }
 
 func (s *Sprite) RemoveAnimation(name string) error {
@@ -70,6 +65,7 @@ func (s *Sprite) RemoveAnimation(name string) error {
 		return err
 	}
 	cfg := s.doc.Config
+	delete(s.animations, name)
 	delete(base.Object(cfg, "fAnimations"), name)
 	s.doc.OmitEmpty("fAnimations")
 	if cfg["defaultAnimation"] == name {

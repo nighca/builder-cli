@@ -19,12 +19,15 @@ const stageScript = "main.spx"
 
 func spriteScript(name string) string { return name + ".spx" }
 
-// Project uses the same relative paths in standalone and embedded projects.
+// Project owns its stage and resources. Lookups and lists return the same
+// objects throughout their lifetime in this project.
 type Project struct {
 	*metadata
-	files                  *base.View
-	stage                  base.Document
-	sprites, sounds, fonts resources
+	files   *base.View
+	stage   *Stage
+	sprites map[string]*Sprite
+	sounds  map[string]*Sound
+	fonts   map[string]*FontFamily
 }
 
 // Load constructs a game from its metadata and project-relative files.
@@ -36,13 +39,18 @@ func Load(p *base.Input) (*Project, error) {
 	if stageErr == nil {
 		stageErr = checkNumbers(p.View.FullPath(stageFile), "game/index", stage.Config)
 	}
-	sprites, spriteErr := loadResources(p.View, "sprites", "game/sprite")
-	sounds, soundErr := loadResources(p.View, "sounds", "game/sound")
-	fonts, fontErr := loadResources(p.View, "fonts", "game/font")
-	if err := errors.Join(stageErr, spriteErr, soundErr, fontErr); err != nil {
+	g := &Project{
+		metadata: p.Metadata, files: p.View,
+		sprites: make(map[string]*Sprite), sounds: make(map[string]*Sound), fonts: make(map[string]*FontFamily),
+	}
+	if err := errors.Join(stageErr,
+		p.View.ReadResources("sprites", "game/sprite", g.loadSprite),
+		p.View.ReadResources("sounds", "game/sound", g.loadSound),
+		p.View.ReadResources("fonts", "game/font", g.loadFont),
+	); err != nil {
 		return nil, err
 	}
-	g := &Project{metadata: p.Metadata, files: p.View, stage: stage, sprites: sprites, sounds: sounds, fonts: fonts}
+	g.stage = newStage(g, stage)
 	if err := p.View.OptionalText(stageScript); err != nil {
 		return nil, err
 	}
@@ -62,11 +70,21 @@ func (g *Project) Files() (files.Files, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := g.stage.Export(out, stageFile); err != nil {
+	if err := g.stage.doc.Export(out, stageFile); err != nil {
 		return nil, err
 	}
-	for kind, rs := range map[string]resources{"sprites": g.sprites, "sounds": g.sounds, "fonts": g.fonts} {
-		if err := rs.export(out, kind); err != nil {
+	for _, sprite := range g.sprites {
+		if err := sprite.export(out, "sprites"); err != nil {
+			return nil, err
+		}
+	}
+	for _, sound := range g.sounds {
+		if err := sound.export(out, "sounds"); err != nil {
+			return nil, err
+		}
+	}
+	for _, font := range g.fonts {
+		if err := font.export(out, "fonts"); err != nil {
 			return nil, err
 		}
 	}

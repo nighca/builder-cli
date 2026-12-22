@@ -18,10 +18,11 @@ const programFile = "main_course.gox"
 // Project owns a lesson program, media and an independently exportable game.
 type Project struct {
 	*metadata
-	files          *base.View
-	doc            base.Document
-	embedded       *game.Project
-	images, videos resources
+	files    *base.View
+	doc      base.Document
+	embedded *game.Project
+	images   map[string]*Image
+	videos   map[string]*Video
 }
 
 // Load constructs a lesson from its metadata and project-relative files.
@@ -42,13 +43,17 @@ func Load(p *base.Input) (*Project, error) {
 	if gameErr == nil {
 		embedded, gameErr = game.Load(input)
 	}
-	images, imageErr := loadMedia(p.View, "images", "playground-lesson/image")
-	videos, videoErr := loadMedia(p.View, "videos", "playground-lesson/video")
+	l := &Project{
+		metadata: p.Metadata, files: p.View, doc: cfg, embedded: embedded,
+		images: make(map[string]*Image), videos: make(map[string]*Video),
+	}
+	imageErr := l.loadMedia("image")
+	videoErr := l.loadMedia("video")
 	if err := errors.Join(gameErr, imageErr, videoErr); err != nil {
 		return nil, err
 	}
 	input.Finish()
-	return &Project{metadata: p.Metadata, files: p.View, doc: cfg, embedded: embedded, images: images, videos: videos}, nil
+	return l, nil
 }
 
 // Embedded returns the lesson's game with its own metadata and file root.
@@ -73,11 +78,15 @@ func (l *Project) Files() (files.Files, error) {
 	if err = l.doc.Export(out, indexFile); err != nil {
 		return nil, err
 	}
-	if err = l.images.export(out, "images"); err != nil {
-		return nil, err
+	for _, r := range l.images {
+		if err := r.export(out, "images"); err != nil {
+			return nil, err
+		}
 	}
-	if err = l.videos.export(out, "videos"); err != nil {
-		return nil, err
+	for _, r := range l.videos {
+		if err := r.export(out, "videos"); err != nil {
+			return nil, err
+		}
 	}
 	gameFiles, err := l.embedded.Files()
 	if err != nil {

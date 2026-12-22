@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io/fs"
 	"math"
+	"slices"
 	"testing"
 
 	"github.com/goplus/builder-cli/internal/files"
@@ -59,6 +60,26 @@ func TestStageSettings(t *testing.T) {
 	equal(t, snapshot(t, archive(t, g)), src)
 }
 
+// Collection methods copy the slice but share its objects with the owner.
+func checkResource[T interface {
+	comparable
+	Name() string
+}](t *testing.T, want T, get func(string) (T, error), list func() []T) {
+	t.Helper()
+	got, err := get(want.Name())
+	must(t, err)
+	items := list()
+	i := slices.Index(items, want)
+	if got != want || i < 0 {
+		t.Fatalf("%T %q has different objects in the same project", want, want.Name())
+	}
+	var zero T
+	items[i] = zero
+	if list()[i] != want {
+		t.Fatalf("changing the returned slice affected %T %q", want, want.Name())
+	}
+}
+
 func TestGameCollections(t *testing.T) {
 	src := sample(t).gameFiles()
 	src[stageFile] = []byte(`{"zorder":["Hero"]}`)
@@ -78,24 +99,37 @@ func TestGameCollections(t *testing.T) {
 	must(t, err)
 	must(t, cat.SetScript("// cat"))
 	must(t, stage.SetCameraTarget(cat.Name()))
-	_, err = cat.AddCostume("idle", img)
+	idle, err := cat.AddCostume("idle", img)
 	must(t, err)
 	_, err = cat.AddCostume("jump", img)
 	must(t, err)
-	_, err = cat.AddAnimation("move", "idle", "jump")
+	move, err := cat.AddAnimation("move", "idle", "jump")
 	must(t, err)
-	_, err = stage.AddMonitor("Cat", "Cat", "x")
+	monitor, err := stage.AddMonitor("Cat", "Cat", "x")
 	must(t, err)
 	sound, err := g.AddSound("pop", files.FromBytes("a.wav", []byte("pop")))
 	must(t, err)
 	must(t, sound.SetName("ping"))
-	_, err = g.AddFont("Mono", files.FromBytes("mono.ttf", []byte("font")))
+	font, err := g.AddFont("Mono", files.FromBytes("mono.ttf", []byte("font")))
 	must(t, err)
+	equal(t, g.Stage() == stage, true)
+	checkResource(t, sky, stage.Backdrop, stage.Backdrops)
+	checkResource(t, monitor, stage.Monitor, stage.Monitors)
+	checkResource(t, cat, g.Sprite, g.Sprites)
+	checkResource(t, idle, cat.Costume, cat.Costumes)
+	checkResource(t, move, cat.Animation, cat.Animations)
+	checkResource(t, sound, g.Sound, g.Sounds)
+	checkResource(t, font, g.Font, g.Fonts)
 	must(t, d.Save(export(t, g)))
 	reopened, err := Load(d.Files())
 	must(t, err)
 	g = archive(t, reopened).(*game.Project)
+	equal(t, g.Stage() != stage, true)
 	stage = g.Stage()
+	checkResource(t, stage.Backdrops()[0], stage.Backdrop, stage.Backdrops)
+	checkResource(t, stage.Monitors()[0], stage.Monitor, stage.Monitors)
+	checkResource(t, g.Sounds()[0], g.Sound, g.Sounds)
+	checkResource(t, g.Fonts()[0], g.Font, g.Fonts)
 	equal(t, stage.DrawingOrder(), []game.Layer{{Name: "Hero"}, {Name: "Cat"}, {Name: "Cat", IsMonitor: true}})
 	m, err := stage.Monitor("Cat")
 	must(t, err)
@@ -103,6 +137,9 @@ func TestGameCollections(t *testing.T) {
 	equal(t, m.Property(), "x")
 	cat, err = g.Sprite("Cat")
 	must(t, err)
+	checkResource(t, cat, g.Sprite, g.Sprites)
+	checkResource(t, cat.Costumes()[0], cat.Costume, cat.Costumes)
+	checkResource(t, cat.Animations()[0], cat.Animation, cat.Animations)
 	equal(t, cat.Script(), "// cat")
 	equal(t, cat.Costumes()[1].ProjectPath(), "assets/sprites/Cat/sky-2.png")
 	equal(t, cat.Animations()[0].FrameTo(), "jump")
@@ -182,7 +219,7 @@ func TestRemoveReferencesAndSharedMedia(t *testing.T) {
 	equal(t, export(t, g)["assets/sprites/Hero/c.png"], (*files.File)(nil))
 }
 
-func TestRejectedEditsAndRemovedHandles(t *testing.T) {
+func TestRejectedEditsAndRemovedResources(t *testing.T) {
 	src := sample(t).gameFiles()
 	src["Draft.spx"] = []byte("keep")
 	src["assets/sounds/blocked"] = []byte("keep")
@@ -193,13 +230,15 @@ func TestRejectedEditsAndRemovedHandles(t *testing.T) {
 	must(t, g.RemoveSprite("Cat"))
 	next, err := g.AddSprite("Cat")
 	must(t, err)
+	equal(t, next != cat, true)
 	equal(t, next.Script(), "")
 	f := files.FromBytes("f", nil)
 	pop, err := g.AddSound("pop", f)
 	must(t, err)
 	must(t, g.RemoveSound("pop"))
-	_, err = g.AddSound("pop", f)
+	replacement, err := g.AddSound("pop", f)
 	must(t, err)
+	equal(t, pop != replacement, true)
 	before := snapshot(t, g)
 	reject(t, cat.SetScript("stale"))
 	_, err = cat.AddCostume("bad", f)
@@ -255,7 +294,11 @@ func TestLessonCollections(t *testing.T) {
 	must(t, err)
 	equal(t, image.ProjectPath(), "assets/images/intro/still.png")
 	equal(t, export(t, lesson)[video.ProjectPath()] == clip, true)
+	checkResource(t, image, lesson.Image, lesson.Images)
+	checkResource(t, video, lesson.Video, lesson.Videos)
 	next := archive(t, lesson).(*playgroundlesson.Project)
+	checkResource(t, next.Images()[0], next.Image, next.Images)
+	checkResource(t, next.Videos()[0], next.Video, next.Videos)
 	w, h := next.Videos()[0].Dimensions()
 	equal(t, w, 20)
 	equal(t, h, 30)

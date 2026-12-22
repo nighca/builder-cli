@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/goplus/builder-cli/internal/models/internal/base"
 )
@@ -18,22 +19,40 @@ func size(cfg object) *Size {
 
 // Stage provides access to a game's stage configuration and script.
 type Stage struct {
-	g   *Project
-	cfg object
+	g         *Project
+	doc       base.Document
+	backdrops []*Backdrop
+	monitors  map[string]*Monitor
 }
 
-func (g *Project) Stage() *Stage { return &Stage{g: g, cfg: g.stage.Config} }
+func newStage(g *Project, doc base.Document) *Stage {
+	s := &Stage{g: g, doc: doc, monitors: make(map[string]*Monitor)}
+	items := base.Array(doc.Config, "backdrops")
+	s.backdrops = make([]*Backdrop, 0, len(items))
+	for _, item := range items {
+		s.backdrops = append(s.backdrops, &Backdrop{picture(g.files, "assets/", item.(object))})
+	}
+	for _, entry := range base.Array(doc.Config, "zorder") {
+		if cfg, ok := entry.(object); ok {
+			m := &Monitor{cfg}
+			s.monitors[m.Name()] = m
+		}
+	}
+	return s
+}
+
+func (g *Project) Stage() *Stage { return g.stage }
 
 func (s *Stage) Script() string              { return s.g.files.Text(stageScript) }
 func (s *Stage) SetScript(code string) error { return s.g.files.SetText(stageScript, code) }
 
-func (s *Stage) Viewport() *Size      { return size(base.Object(s.cfg, "run")) }
-func (s *Stage) MapSize() *Size       { return size(base.Object(s.cfg, "map")) }
-func (s *Stage) MapMode() string      { return base.String(base.Object(s.cfg, "map"), "mode") }
-func (s *Stage) CameraTarget() string { return base.String(base.Object(s.cfg, "camera"), "on") }
-func (s *Stage) TilemapPath() string  { return base.String(s.cfg, "tilemapPath") }
+func (s *Stage) Viewport() *Size      { return size(base.Object(s.doc.Config, "run")) }
+func (s *Stage) MapSize() *Size       { return size(base.Object(s.doc.Config, "map")) }
+func (s *Stage) MapMode() string      { return base.String(base.Object(s.doc.Config, "map"), "mode") }
+func (s *Stage) CameraTarget() string { return base.String(base.Object(s.doc.Config, "camera"), "on") }
+func (s *Stage) TilemapPath() string  { return base.String(s.doc.Config, "tilemapPath") }
 func (s *Stage) Backdrops() []*Backdrop {
-	return pictures(s.g.files, "assets/", base.Array(s.cfg, "backdrops"), func(a asset) *Backdrop { return &Backdrop{a} })
+	return slices.Clone(s.backdrops)
 }
 
 // Layer identifies one sprite or monitor in drawing order.
@@ -44,7 +63,7 @@ type Layer struct {
 
 func (s *Stage) DrawingOrder() []Layer {
 	var order []Layer
-	for _, v := range base.Array(s.cfg, "zorder") {
+	for _, v := range base.Array(s.doc.Config, "zorder") {
 		if name, ok := v.(string); ok {
 			order = append(order, Layer{Name: name})
 		} else {
@@ -58,13 +77,13 @@ func (s *Stage) SetViewport(v *Size) error { return s.setSize("run", v) }
 func (s *Stage) SetMapSize(v *Size) error  { return s.setSize("map", v) }
 
 func (s *Stage) setSize(key string, v *Size) error {
-	cfg := base.Object(s.cfg, key)
+	cfg := base.Object(s.doc.Config, key)
 	old := size(cfg)
 	if v == nil {
 		if old != nil {
 			delete(cfg, "width")
 			delete(cfg, "height")
-			s.g.stage.OmitEmpty(key)
+			s.doc.OmitEmpty(key)
 		}
 		return nil
 	}
@@ -73,7 +92,7 @@ func (s *Stage) setSize(key string, v *Size) error {
 	}
 	if cfg == nil {
 		cfg = object{}
-		s.cfg[key] = cfg
+		s.doc.Config[key] = cfg
 	}
 	if old == nil || old.Width != v.Width {
 		cfg["width"] = v.Width
@@ -85,18 +104,18 @@ func (s *Stage) setSize(key string, v *Size) error {
 }
 
 func (s *Stage) setOption(section, key, value string) {
-	cfg := base.Object(s.cfg, section)
+	cfg := base.Object(s.doc.Config, section)
 	if base.String(cfg, key) == value {
 		return
 	}
 	if value == "" {
 		delete(cfg, key)
-		s.g.stage.OmitEmpty(section)
+		s.doc.OmitEmpty(section)
 		return
 	}
 	if cfg == nil {
 		cfg = object{}
-		s.cfg[section] = cfg
+		s.doc.Config[section] = cfg
 	}
 	cfg[key] = value
 }
@@ -125,12 +144,12 @@ func (s *Stage) SetTilemapPath(tile string) error {
 		return nil
 	}
 	if tile == "" {
-		delete(s.cfg, "tilemapPath")
+		delete(s.doc.Config, "tilemapPath")
 		return nil
 	}
 	if !base.ValidPath(tile) || s.g.files.Retained["assets/"+tilemapFile(tile)] == nil {
 		return fmt.Errorf("invalid or missing tilemap %q", tile)
 	}
-	s.cfg["tilemapPath"] = tile
+	s.doc.Config["tilemapPath"] = tile
 	return nil
 }

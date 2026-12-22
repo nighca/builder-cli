@@ -60,31 +60,29 @@ func (c *checks) fonts(g *Project, cfg object, ptr string) {
 	}
 }
 
-func (g *Project) checkReferences() error {
-	c := checks{file: g.files.FullPath(stageFile)}
-	for _, entry := range []struct {
-		key     string
-		records resources
-	}{
-		{"builder_spriteOrder", g.sprites}, {"builder_soundOrder", g.sounds},
-	} {
-		ids := map[string]bool{}
-		for _, r := range entry.records {
-			if id, ok := r.doc.Config["builder_id"].(string); ok {
-				ids[id] = true
-			}
-		}
-		for i, id := range base.Array(g.stage.Config, entry.key) {
-			if !ids[id.(string)] {
-				c.report(fmt.Sprintf("/%s/%d", entry.key, i), "unknown ID %q", id)
-			}
+func checkOrder[T orderedResource](c *checks, cfg object, key string, records map[string]T) {
+	ids := make(map[string]bool, len(records))
+	for _, r := range records {
+		if id, ok := r.editorID(); ok {
+			ids[id] = true
 		}
 	}
-	if name := base.String(base.Object(g.stage.Config, "camera"), "on"); name != "" && g.sprites[name] == nil {
+	for i, id := range base.Array(cfg, key) {
+		if !ids[id.(string)] {
+			c.report(fmt.Sprintf("/%s/%d", key, i), "unknown ID %q", id)
+		}
+	}
+}
+
+func (g *Project) checkReferences() error {
+	c := checks{file: g.files.FullPath(stageFile)}
+	checkOrder(&c, g.stage.doc.Config, "builder_spriteOrder", g.sprites)
+	checkOrder(&c, g.stage.doc.Config, "builder_soundOrder", g.sounds)
+	if name := base.String(base.Object(g.stage.doc.Config, "camera"), "on"); name != "" && g.sprites[name] == nil {
 		c.report("/camera/on", "unknown sprite %q", name)
 	}
 	monitors, ids := map[string]bool{}, map[string]bool{}
-	for i, v := range base.Array(g.stage.Config, "zorder") {
+	for i, v := range base.Array(g.stage.doc.Config, "zorder") {
 		ptr := fmt.Sprintf("/zorder/%d", i)
 		if name, ok := v.(string); ok {
 			if g.sprites[name] == nil {
@@ -104,8 +102,8 @@ func (g *Project) checkReferences() error {
 		}
 		c.fonts(g, m, ptr)
 	}
-	c.fonts(g, g.stage.Config, "")
-	c.pictures(g.files, "assets/", "backdrops", base.Array(g.stage.Config, "backdrops"))
+	c.fonts(g, g.stage.doc.Config, "")
+	c.pictures(g.files, "assets/", "backdrops", base.Array(g.stage.doc.Config, "backdrops"))
 	if err := g.checkTilemap(); err != nil {
 		c.errs = append(c.errs, err)
 	}
@@ -117,7 +115,7 @@ func (g *Project) checkReferences() error {
 }
 
 func (g *Project) checkTilemap() error {
-	tile := base.String(g.stage.Config, "tilemapPath")
+	tile := base.String(g.stage.doc.Config, "tilemapPath")
 	if tile == "" {
 		return nil
 	}

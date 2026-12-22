@@ -58,19 +58,19 @@ func (g *Project) releaseAssets(paths ...string) {
 	if tile := g.Stage().TilemapPath(); tile != "" {
 		delete(unused, "assets/"+tilemapFile(tile))
 	}
-	for _, v := range base.Array(g.stage.Config, "backdrops") {
-		delete(unused, "assets/"+base.String(v.(object), "path"))
+	for _, b := range g.stage.backdrops {
+		delete(unused, b.path)
 	}
-	for name, r := range g.sprites {
-		dir := base.ResourceDir("sprites", name)
-		for _, v := range base.Array(r.doc.Config, "costumes") {
-			delete(unused, dir+base.String(v.(object), "path"))
+	for _, sprite := range g.sprites {
+		for _, c := range sprite.costumes {
+			delete(unused, c.path)
 		}
 	}
-	for _, rs := range []resources{g.sounds, g.fonts} {
-		for _, r := range rs {
-			delete(unused, r.path)
-		}
+	for _, sound := range g.sounds {
+		delete(unused, sound.path)
+	}
+	for _, font := range g.fonts {
+		delete(unused, font.path)
 	}
 	for name := range unused {
 		delete(g.files.Retained, name)
@@ -78,27 +78,30 @@ func (g *Project) releaseAssets(paths ...string) {
 }
 
 func (s *Stage) Backdrop(name string) (*Backdrop, error) {
-	i := pictureIndex(s.cfg, "backdrops", name)
+	i := pictureIndex(s.doc.Config, "backdrops", name)
 	if i < 0 {
 		return nil, fmt.Errorf("backdrop %q not found", name)
 	}
-	return &Backdrop{picture(s.g.files, "assets/", base.Array(s.cfg, "backdrops")[i].(object))}, nil
+	return s.backdrops[i], nil
 }
 
 func (s *Stage) AddBackdrop(name string, file *files.File) (*Backdrop, error) {
-	a, err := s.g.addPicture(s.cfg, "backdrops", "assets/", name, file, "sounds", "sprites", "fonts")
+	a, err := s.g.addPicture(s.doc.Config, "backdrops", "assets/", name, file, "sounds", "sprites", "fonts")
 	if err != nil {
 		return nil, err
 	}
-	return &Backdrop{a}, nil
+	b := &Backdrop{a}
+	s.backdrops = append(s.backdrops, b)
+	return b, nil
 }
 
 func (s *Stage) RemoveBackdrop(name string) error {
-	i := pictureIndex(s.cfg, "backdrops", name)
+	i := pictureIndex(s.doc.Config, "backdrops", name)
 	if i < 0 {
 		return fmt.Errorf("backdrop %q not found", name)
 	}
-	s.g.removePicture(&s.g.stage, "backdrops", "backdropIndex", "assets/", i)
+	s.backdrops = slices.Delete(s.backdrops, i, i+1)
+	s.g.removePicture(&s.doc, "backdrops", "backdropIndex", "assets/", i)
 	return nil
 }
 
@@ -110,7 +113,7 @@ func (s *Sprite) Costume(name string) (*Costume, error) {
 	if i < 0 {
 		return nil, fmt.Errorf("costume %q not found", name)
 	}
-	return &Costume{picture(s.g.files, base.ResourceDir("sprites", s.name), base.Array(s.doc.Config, "costumes")[i].(object))}, nil
+	return s.costumes[i], nil
 }
 
 func (s *Sprite) AddCostume(name string, file *files.File) (*Costume, error) {
@@ -121,7 +124,9 @@ func (s *Sprite) AddCostume(name string, file *files.File) (*Costume, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Costume{a}, nil
+	c := &Costume{a}
+	s.costumes = append(s.costumes, c)
+	return c, nil
 }
 
 // RemoveCostume refuses to change a frame sequence implicitly.
@@ -140,6 +145,7 @@ func (s *Sprite) RemoveCostume(name string) error {
 			return fmt.Errorf("costume %q is used by animation %q", name, a.Name())
 		}
 	}
+	s.costumes = slices.Delete(s.costumes, i, i+1)
 	s.g.removePicture(&s.doc, "costumes", "costumeIndex", base.ResourceDir("sprites", s.name), i)
 	return nil
 }
