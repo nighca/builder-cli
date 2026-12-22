@@ -16,10 +16,11 @@ with the file instance in memory and does not affect disk or archive contents.
 Use `files.FromFS` and `collection.FS()` to adapt a standard filesystem.
 `FromFS` includes all regular files, including unrelated files in a local tree.
 
-Use `storage.ReadXBP(r, size)` followed by `models.Load` to open an archive.
+Use [xbp](../storage/xbp/) to read and write project archives. Call
+`xbp.Read(r, size)` followed by `models.Load` to open an archive.
 Keep the reader open while using its files. The uncompressed size limit
 is 512 MiB. Media decompression and checksum errors may surface on read.
-To export a project, pass the result of `p.Files()` to `storage.WriteXBP(w, collection)`.
+To export a project, pass the result of `p.Files()` to `xbp.Write(w, collection)`.
 
 ## Packages
 
@@ -91,29 +92,29 @@ unlisted resources first in name order. The stage's `DrawingOrder()` is
 independent of that order.
 
 ```go
-func moveHero(dir string, dryRun bool) (storage.Changes, error) {
-    d, err := storage.OpenDir(dir)
+func moveHero(dir string, dryRun bool) (localdir.Changes, error) {
+    d, err := localdir.Open(dir)
     if err != nil {
-        return storage.Changes{}, err
+        return localdir.Changes{}, err
     }
     p, err := models.Load(d.Files())
     if err != nil {
-        return storage.Changes{}, err
+        return localdir.Changes{}, err
     }
     g, ok := p.(*game.Project)
     if !ok {
-        return storage.Changes{}, fmt.Errorf("expected a game project")
+        return localdir.Changes{}, fmt.Errorf("expected a game project")
     }
     hero, err := g.Sprite("Hero")
     if err != nil {
-        return storage.Changes{}, err
+        return localdir.Changes{}, err
     }
     if err := hero.SetPosition(88, 22); err != nil {
-        return storage.Changes{}, err
+        return localdir.Changes{}, err
     }
     next, err := p.Files()
     if err != nil {
-        return storage.Changes{}, err
+        return localdir.Changes{}, err
     }
     changes, err := d.Preview(next)
     if err != nil || dryRun {
@@ -140,12 +141,12 @@ Loading does not compile scripts or decode media.
 
 ## File boundaries
 
-- [Storage](../storage/) indexes regular files with `storage.OpenDir`. It skips
+- [localdir](../storage/localdir/) indexes regular files with `localdir.Open`. It skips
   symlinks and the names `.env`, `.env.*`, `.git` and `.DS_Store` at any depth
   (case-insensitive). Other files, including README files and unknown assets,
   are part of the project. Review the file set before sharing it.
 - `models.Load` preserves all supplied files, including unknown ones.
-  `storage.WriteXBP` packages exactly the files supplied by the caller.
+  `xbp.Write` packages exactly the files supplied by the caller.
 - Pass the **complete** output of `p.Files()` to `d.Preview` and `d.Save`.
   Missing paths are deletions. Saving only an embedded game into the lesson
   directory would delete the outer lesson files.
@@ -157,7 +158,7 @@ Loading does not compile scripts or decode media.
   Local file checks use file identity, size and modification time.
   Reopen a directory after external edits.
   `Save` repeats the check before writing. Use `errors.As` with
-  `*storage.ConflictError` to identify the affected path. Coordinate concurrent writers separately. If a write
+  `*localdir.ConflictError` to identify the affected path. Coordinate concurrent writers separately. If a write
   fails partway through a save, reopen the directory to inspect its state.
 
 The temporary module replacement pins the Project Spec revision from

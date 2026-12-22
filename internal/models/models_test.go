@@ -15,7 +15,8 @@ import (
 	"github.com/goplus/builder-cli/internal/models/guidedlesson"
 	"github.com/goplus/builder-cli/internal/models/internal/base"
 	"github.com/goplus/builder-cli/internal/models/playgroundlesson"
-	"github.com/goplus/builder-cli/internal/storage"
+	"github.com/goplus/builder-cli/internal/storage/localdir"
+	"github.com/goplus/builder-cli/internal/storage/xbp"
 	"github.com/goplus/builder/project-spec/tests"
 )
 
@@ -64,8 +65,8 @@ func archive(t *testing.T, p Project) Project {
 	var b bytes.Buffer
 	src, err := p.Files()
 	must(t, err)
-	must(t, storage.WriteXBP(&b, src))
-	input, err := storage.ReadXBP(bytes.NewReader(b.Bytes()), int64(b.Len()))
+	must(t, xbp.Write(&b, src))
+	input, err := xbp.Read(bytes.NewReader(b.Bytes()), int64(b.Len()))
 	must(t, err)
 	q, err := Load(input)
 	must(t, err)
@@ -138,7 +139,7 @@ func TestSharedRoundTrip(t *testing.T) {
 		equal(t, got[stageFile], raw(f.Game.Stage))
 	}
 	after := snapshot(t, archive(t, p))
-	equal(t, testDiff(t, files, after), storage.Changes{Modified: []string{prefix + "assets/sprites/Hero/index.json"}})
+	equal(t, testDiff(t, files, after), localdir.Changes{Modified: []string{prefix + "assets/sprites/Hero/index.json"}})
 	must(t, l.SetInEditorPath("/new"))
 	must(t, l.SetCopilotContext("explain"))
 	must(t, l.SetProgram("new\n"))
@@ -215,13 +216,13 @@ func TestLocalEdits(t *testing.T) {
 	files["notes.md"] = []byte("untouched\n")
 	dir := writeDir(t, files)
 
-	d, err := storage.OpenDir(dir)
+	d, err := localdir.Open(dir)
 	must(t, err)
 	project, err := Load(d.Files())
 	must(t, err)
 	changes, err := d.Preview(export(t, project))
 	must(t, err)
-	equal(t, changes, storage.Changes{})
+	equal(t, changes, localdir.Changes{})
 	must(t, d.Save(export(t, project)))
 	equal(t, snapshot(t, project), files)
 	g := project.(*game.Project)
@@ -234,10 +235,10 @@ func TestLocalEdits(t *testing.T) {
 	}
 	changes, err = d.Preview(export(t, project))
 	must(t, err)
-	equal(t, changes, storage.Changes{Modified: []string{hero}})
+	equal(t, changes, localdir.Changes{Modified: []string{hero}})
 	must(t, d.Save(export(t, project)))
 	must(t, d.Save(export(t, project)))
-	again, err := storage.OpenDir(dir)
+	again, err := localdir.Open(dir)
 	must(t, err)
 	againModel, err := Load(again.Files())
 	must(t, err)
@@ -286,7 +287,7 @@ func TestLocalRename(t *testing.T) {
 	files["assets/sounds/pop/index.json"] = []byte(`{"path":"audio/pop.wav"}`)
 	files["assets/sounds/pop/audio/pop.wav"] = []byte("sound")
 	dir := writeDir(t, files)
-	d, err := storage.OpenDir(dir)
+	d, err := localdir.Open(dir)
 	must(t, err)
 	project, err := Load(d.Files())
 	must(t, err)
@@ -294,7 +295,7 @@ func TestLocalRename(t *testing.T) {
 	must(t, err)
 	must(t, sound.SetName("bell"))
 	must(t, d.Save(export(t, project)))
-	again, err := storage.OpenDir(dir)
+	again, err := localdir.Open(dir)
 	must(t, err)
 	againModel, err := Load(again.Files())
 	must(t, err)
@@ -344,9 +345,9 @@ func contents(t *testing.T, file *sources.File) []byte {
 	return b
 }
 
-func testDiff(t *testing.T, a, b testFiles) storage.Changes {
+func testDiff(t *testing.T, a, b testFiles) localdir.Changes {
 	t.Helper()
-	dir, err := storage.OpenDir(writeDir(t, a))
+	dir, err := localdir.Open(writeDir(t, a))
 	must(t, err)
 	c, err := dir.Preview(b.sources())
 	must(t, err)

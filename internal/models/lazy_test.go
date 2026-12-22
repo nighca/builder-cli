@@ -9,7 +9,7 @@ import (
 	"github.com/goplus/builder-cli/internal/models/game"
 	"github.com/goplus/builder-cli/internal/models/internal/base"
 	"github.com/goplus/builder-cli/internal/models/playgroundlesson"
-	"github.com/goplus/builder-cli/internal/storage"
+	"github.com/goplus/builder-cli/internal/storage/localdir"
 )
 
 func TestLazyModelExport(t *testing.T) {
@@ -43,7 +43,7 @@ func TestRenameAndReadAfterSave(t *testing.T) {
 	src := sample(t).gameFiles()
 	src["assets/sounds/pop/index.json"] = []byte(`{"path":"a.wav"}`)
 	src["assets/sounds/pop/a.wav"] = []byte("audio")
-	d, err := storage.OpenDir(writeDir(t, src))
+	d, err := localdir.Open(writeDir(t, src))
 	must(t, err)
 	project, err := Load(d.Files())
 	must(t, err)
@@ -54,7 +54,7 @@ func TestRenameAndReadAfterSave(t *testing.T) {
 		equal(t, string(contents(t, sound.File())), "audio")
 		c, err := d.Preview(export(t, project))
 		must(t, err)
-		equal(t, c, storage.Changes{})
+		equal(t, c, localdir.Changes{})
 	}
 }
 
@@ -71,7 +71,7 @@ func TestSwapMediaSources(t *testing.T) {
 		src[dir+indexFile] = []byte(`{"path":"cover.png"}`)
 		src[dir+"cover.png"] = []byte(name)
 	}
-	d, err := storage.OpenDir(writeDir(t, src))
+	d, err := localdir.Open(writeDir(t, src))
 	must(t, err)
 	project, err := Load(d.Files())
 	must(t, err)
@@ -89,7 +89,7 @@ func TestSwapMediaSources(t *testing.T) {
 func TestRestoreOriginalConfigAfterSave(t *testing.T) {
 	src := sample(t).gameFiles()
 	src[metadataFile] = []byte("{\n  \"type\": \"game\", \"displayName\": \"Original\", \"extra\": 1e2\n}\n")
-	d, err := storage.OpenDir(writeDir(t, src))
+	d, err := localdir.Open(writeDir(t, src))
 	must(t, err)
 	p, err := Load(d.Files())
 	must(t, err)

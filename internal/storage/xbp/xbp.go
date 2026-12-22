@@ -1,4 +1,5 @@
-package storage
+// Package xbp reads and writes XBuilder project archives.
+package xbp
 
 import (
 	"archive/zip"
@@ -6,21 +7,23 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/goplus/builder-cli/internal/files"
 )
 
-const maxXBPBytes uint64 = 512 << 20
+const maxBytes uint64 = 512 << 20
 
-// ReadXBP indexes a ZIP archive. Keep r open while using the files.
+// Read indexes a ZIP archive. Keep r open while using the files.
 // The total uncompressed payload may not exceed 512 MiB.
-func ReadXBP(r io.ReaderAt, size int64) (files.Files, error) {
+func Read(r io.ReaderAt, size int64) (files.Files, error) {
 	z, err := zip.NewReader(r, size)
 	if err != nil {
 		return nil, err
 	}
-	remaining := maxXBPBytes
+	remaining := maxBytes
 	src := files.Files{}
 	for _, f := range z.File {
 		name := strings.TrimSuffix(f.Name, "/")
@@ -51,13 +54,13 @@ func ReadXBP(r io.ReaderAt, size int64) (files.Files, error) {
 	return src, nil
 }
 
-// WriteXBP streams entries in deterministic path order.
-func WriteXBP(w io.Writer, src files.Files) error {
+// Write streams entries in deterministic path order.
+func Write(w io.Writer, src files.Files) error {
 	if err := src.Validate(); err != nil {
 		return err
 	}
 	z := zip.NewWriter(w)
-	for _, name := range names(src) {
+	for _, name := range slices.Sorted(maps.Keys(src)) {
 		dst, err := z.Create(name)
 		if err != nil {
 			return err

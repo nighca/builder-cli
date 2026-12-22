@@ -1,5 +1,5 @@
-// Package storage reads and writes file collections in directories and XBP archives.
-package storage
+// Package localdir reads local directories and saves changes to their files.
+package localdir
 
 import (
 	"bytes"
@@ -61,9 +61,9 @@ func matches(prev, info fs.FileInfo) bool {
 	return os.SameFile(info, prev) && info.Size() == prev.Size() && info.ModTime().Equal(prev.ModTime())
 }
 
-// OpenDir indexes regular files without interpreting project data.
+// Open indexes regular files without interpreting project data.
 // It skips symlinks, .git, .env, .env.* and .DS_Store at any depth.
-func OpenDir(dir string) (*Directory, error) {
+func Open(dir string) (*Directory, error) {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		return nil, err

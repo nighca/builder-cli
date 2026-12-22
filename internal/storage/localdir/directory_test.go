@@ -1,4 +1,4 @@
-package storage
+package localdir
 
 import (
 	"bytes"
@@ -7,7 +7,15 @@ import (
 	"testing"
 
 	"github.com/goplus/builder-cli/internal/files"
+	"github.com/goplus/builder-cli/internal/storage/xbp"
 )
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestDirectoryBoundary(t *testing.T) {
 	dir := t.TempDir()
@@ -16,7 +24,7 @@ func TestDirectoryBoundary(t *testing.T) {
 		must(t, os.WriteFile(filepath.Join(dir, path), []byte(path), 0600))
 	}
 	must(t, os.Symlink(".env", filepath.Join(dir, "alias")))
-	d, err := OpenDir(dir)
+	d, err := Open(dir)
 	must(t, err)
 	src := d.Files()
 	if len(src) != 1 || src["README.md"] == nil {
@@ -55,14 +63,14 @@ func TestDirectoryBoundary(t *testing.T) {
 
 func TestDirectoryIndependentOfArchive(t *testing.T) {
 	var buf bytes.Buffer
-	must(t, WriteXBP(&buf, files.Files{"hello": files.FromBytes("hello", []byte("saved"))}))
+	must(t, xbp.Write(&buf, files.Files{"hello": files.FromBytes("hello", []byte("saved"))}))
 	f, err := os.CreateTemp(t.TempDir(), "*.xbp")
 	must(t, err)
 	_, err = f.Write(buf.Bytes())
 	must(t, err)
-	src, err := ReadXBP(f, int64(buf.Len()))
+	src, err := xbp.Read(f, int64(buf.Len()))
 	must(t, err)
-	d, err := OpenDir(t.TempDir())
+	d, err := Open(t.TempDir())
 	must(t, err)
 	must(t, d.Save(src))
 	must(t, f.Close())
@@ -76,7 +84,7 @@ func TestDirectoryIndependentOfArchive(t *testing.T) {
 func TestMetadataIsLocalToSource(t *testing.T) {
 	dir := t.TempDir()
 	must(t, os.WriteFile(filepath.Join(dir, "asset"), []byte("content"), 0600))
-	d, err := OpenDir(dir)
+	d, err := Open(dir)
 	must(t, err)
 	src := d.Files()
 	key := new(files.MetadataKey[string])
@@ -87,8 +95,8 @@ func TestMetadataIsLocalToSource(t *testing.T) {
 		t.Fatal(changes)
 	}
 	var buf bytes.Buffer
-	must(t, WriteXBP(&buf, src))
-	loaded, err := ReadXBP(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	must(t, xbp.Write(&buf, src))
+	loaded, err := xbp.Read(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
 	must(t, err)
 	if _, ok := loaded["asset"].Metadata(key); ok {
 		t.Fatal("archive retained metadata")

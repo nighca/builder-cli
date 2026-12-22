@@ -10,7 +10,7 @@ import (
 	"github.com/goplus/builder-cli/internal/files"
 	"github.com/goplus/builder-cli/internal/models/game"
 	"github.com/goplus/builder-cli/internal/models/playgroundlesson"
-	"github.com/goplus/builder-cli/internal/storage"
+	"github.com/goplus/builder-cli/internal/storage/localdir"
 )
 
 func TestDirectoryProjectFiles(t *testing.T) {
@@ -29,7 +29,7 @@ func TestDirectoryProjectFiles(t *testing.T) {
 	for _, name := range []string{".env", "assets/sprites/Hero/.DS_Store"} {
 		must(t, os.WriteFile(filepath.Join(dir, name), []byte("private"), 0600))
 	}
-	d, err := storage.OpenDir(dir)
+	d, err := localdir.Open(dir)
 	must(t, err)
 	project, err := Load(d.Files())
 	must(t, err)
@@ -137,14 +137,14 @@ func TestValidationErrors(t *testing.T) {
 	load(t, files)
 	files[stageFile] = []byte(`{"camera":{"on":"Ghost"},"zorder":["Missing"]}`)
 	dir := writeDir(t, files)
-	source, err := storage.OpenDir(dir)
+	source, err := localdir.Open(dir)
 	must(t, err)
 	issues := loadValidationErrors(t, source.Files())
 	equal(t, len(issues), 2)
 	equal(t, issues[0].Path, stageFile)
 	equal(t, issues[0].Pointer, "/camera/on")
 	equal(t, issues[1].Pointer, "/zorder/0")
-	if _, err = storage.OpenDir(filepath.Join(dir, "missing")); err == nil {
+	if _, err = localdir.Open(filepath.Join(dir, "missing")); err == nil {
 		t.Fatal("expected filesystem error")
 	}
 	files[stageFile] = []byte(`{"run":{"width":1}}`)
@@ -171,7 +171,7 @@ func TestLocalTilemaps(t *testing.T) {
 			files["assets/levels/one/tilemap.json"] = []byte("{}")
 			files["assets/levels/one/decorator.json"] = []byte("{}")
 		}
-		d, err := storage.OpenDir(writeDir(t, files))
+		d, err := localdir.Open(writeDir(t, files))
 		must(t, err)
 		project, err := Load(d.Files())
 		must(t, err)
@@ -192,7 +192,7 @@ func TestEmbeddedDirectory(t *testing.T) {
 	}
 	dir := writeDir(t, files)
 	must(t, os.WriteFile(filepath.Join(dir, "exercise", "notes.md"), []byte("private"), 0600))
-	d, err := storage.OpenDir(dir)
+	d, err := localdir.Open(dir)
 	must(t, err)
 	project, err := Load(d.Files())
 	must(t, err)
@@ -200,16 +200,16 @@ func TestEmbeddedDirectory(t *testing.T) {
 	must(t, g.Sprites()[0].SetPosition(8, 7))
 	changes, err := d.Preview(export(t, project))
 	must(t, err)
-	equal(t, changes, storage.Changes{Modified: []string{"exercise/assets/sprites/Hero/index.json"}})
+	equal(t, changes, localdir.Changes{Modified: []string{"exercise/assets/sprites/Hero/index.json"}})
 	must(t, d.Save(export(t, project)))
 	inner := project.(*playgroundlesson.Project).Embedded()
-	standalone, err := storage.OpenDir(filepath.Join(dir, "exercise"))
+	standalone, err := localdir.Open(filepath.Join(dir, "exercise"))
 	must(t, err)
 	standaloneModel, err := Load(standalone.Files())
 	must(t, err)
 	equal(t, snapshot(t, archive(t, inner)), snapshot(t, standaloneModel))
 	must(t, os.WriteFile(filepath.Join(dir, "exercise", stageFile), []byte(`{"zorder":["bad"]}`), 0644))
-	source, err := storage.OpenDir(dir)
+	source, err := localdir.Open(dir)
 	must(t, err)
 	issues := loadValidationErrors(t, source.Files())
 	equal(t, len(issues), 1)
@@ -223,7 +223,7 @@ func TestSoundRenameConflict(t *testing.T) {
 	files["assets/sounds/pop/sample.wav"] = []byte("sound")
 
 	dir := writeDir(t, files)
-	d, err := storage.OpenDir(dir)
+	d, err := localdir.Open(dir)
 	must(t, err)
 	project, err := Load(d.Files())
 	must(t, err)

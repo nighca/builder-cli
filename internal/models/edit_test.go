@@ -9,7 +9,7 @@ import (
 	"github.com/goplus/builder-cli/internal/files"
 	"github.com/goplus/builder-cli/internal/models/game"
 	"github.com/goplus/builder-cli/internal/models/playgroundlesson"
-	"github.com/goplus/builder-cli/internal/storage"
+	"github.com/goplus/builder-cli/internal/storage/localdir"
 )
 
 func reject(t *testing.T, err error) {
@@ -64,7 +64,7 @@ func TestGameCollections(t *testing.T) {
 	src[stageFile] = []byte(`{"zorder":["Hero"]}`)
 	src["assets/sky.png"] = []byte("keep")
 	src["assets/sprites/Cat/note.md"] = []byte("keep")
-	d, err := storage.OpenDir(writeDir(t, src))
+	d, err := localdir.Open(writeDir(t, src))
 	must(t, err)
 	p, err := Load(d.Files())
 	must(t, err)

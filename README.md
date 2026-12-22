@@ -89,7 +89,7 @@ Use Go 1.27 or newer. Run the CLI from the repository root with
 
 The [CLI entry point](cmd/xb/main.go) lives in `cmd/xb/`. Implementation
 packages live under `internal/`. The [project models](internal/models/)
-load and export [file collections](internal/files/). The [storage package](internal/storage/)
-reads and writes local directories and XBP archives.
+load and export [file collections](internal/files/). Use [localdir](internal/storage/localdir/)
+for local directories and [xbp](internal/storage/xbp/) for project archives.
 
 Run `go test ./...` to run the test suite.

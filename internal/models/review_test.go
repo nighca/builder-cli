@@ -7,12 +7,12 @@ import (
 	"testing"
 
 	"github.com/goplus/builder-cli/internal/models/game"
-	"github.com/goplus/builder-cli/internal/storage"
+	"github.com/goplus/builder-cli/internal/storage/localdir"
 )
 
 func TestPreviewRechecksExternalChanges(t *testing.T) {
 	dir := writeDir(t, sample(t).gameFiles())
-	d, err := storage.OpenDir(dir)
+	d, err := localdir.Open(dir)
 	must(t, err)
 	project, err := Load(d.Files())
 	must(t, err)
@@ -30,7 +30,7 @@ func TestPreviewRechecksExternalChanges(t *testing.T) {
 
 func checkConflict(t *testing.T, err error, path string) {
 	t.Helper()
-	var conflict *storage.ConflictError
+	var conflict *localdir.ConflictError
 	if !errors.As(err, &conflict) || conflict.Path != path {
 		t.Fatalf("expected conflict at %s, got %v", path, err)
 	}
